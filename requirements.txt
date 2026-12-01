@@ -2,3 +2,7 @@ faster-whisper
 numpy
 onnxruntime
 sounddevice
+fastapi>=0.115
+uvicorn[standard]>=0.30
+opencv-python>=4.8
+mediapipe>=0.10
