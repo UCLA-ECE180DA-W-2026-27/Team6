@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+"""
+Byte, integrated: camera + microphone + IMU + dog brain + speaker.
+
+  camera (faces, identity, mood, gestures, location) --+
+  microphone (what people say: sit, good boy, ...)  ---+--> dog_brain (rules + LLM) --> action, NAV, bark
+  IMU (where Byte is) ---> locations in the room ------+
+
+Window: camera on the left, 3D map on the right (red dot = Byte, circles = people).
+Keys in the window: q quit | r re-zero IMU | a/d w/s rotate map
+You can still type in the terminal, same as dog_brain.py, plus:
+  name person_3 alex   -> give a camera-found person their real name
+  who                  -> who the camera sees right now
+"""
+import collections
+import os
+import threading
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+import dog_brain as brain
+import geometry as geo
+from map_view import MapView
+from perception import Perception
+
+BASE = Path(__file__).parent
+MODELS = BASE / "models"
+FACE_DB = BASE / "face_db.json"
+
+USE_IMU = True
+USE_VOICE = True           # microphone in
+USE_SOUND = True           # barks out
+GROUND_ROBOT = False       # True once Byte is on the floor driving: keeps the map flat
+MAP_REFRESH_S = 0.3
+STALE_EVENT_S = 15.0       # mood/gesture events older than this are skipped (brain was busy)
+
+
+# ---------------- camera ----------------
+class Camera:
+    def __init__(self):
+        self.picam = self.cap = None
+        try:
+            from picamera2 import Picamera2
+            self.picam = Picamera2()
+            main = {"format": "RGB888", "size": (geo.FRAME_W, geo.FRAME_H)}
+            try:
+                self.picam.configure(self.picam.create_preview_configuration(main=main, raw={"size": (1296, 972)}))
+            except Exception:
+                self.picam.configure(self.picam.create_preview_configuration(main=main))
+            self.picam.start()
+            time.sleep(1.0)
+            print("Camera: Picamera2")
+        except Exception as e:
+            print(f"Picamera2 unavailable ({e}); trying USB webcam")
+            self.picam = None
+            self.cap = cv2.VideoCapture(0)
+            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, geo.FRAME_W)
+            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, geo.FRAME_H)
+            if not self.cap.isOpened():
+                raise RuntimeError("no camera found")
+
+    def read(self):
+        if self.picam is not None:
+            return True, self.picam.capture_array()
+        ok, f = self.cap.read()
+        if ok and f.shape[:2] != (geo.FRAME_H, geo.FRAME_W):
+            f = cv2.resize(f, (geo.FRAME_W, geo.FRAME_H))
+        return ok, f
+
+    def release(self):
+        if self.picam is not None:
+            self.picam.stop(); self.picam.close()
+        if self.cap is not None:
+            self.cap.release()
+
+
+# ---------------- event queue: camera -> brain ----------------
+class EventBus:
+    """Newest mood/gesture/location per person replaces an older unhandled one,
+    so a slow LLM never builds up a backlog of stale reactions."""
+
+    def __init__(self):
+        self.q = collections.OrderedDict()
+        self.cv = threading.Condition()
+        self.n = 0
+
+    def put(self, ev):
+        with self.cv:
+            self.n += 1
+            e = ev.get("event")
+            key = (ev.get("person"), e) if e in ("mood", "gesture", "location") else ("_", self.n)
+            self.q.pop(key, None)
+            ev["_t"] = time.monotonic()
+            self.q[key] = ev
+            self.cv.notify()
+
+    def get(self):
+        with self.cv:
+            while not self.q:
+                self.cv.wait()
+            return self.q.popitem(last=False)[1]
+
+
+def brain_worker(bus):
+    while True:
+        ev = bus.get()
+        age = time.monotonic() - ev.pop("_t", time.monotonic())
+        if ev.get("event") in ("mood", "gesture") and age > STALE_EVENT_S:
+            continue
+        with brain.lock:
+            if ev.get("event") == "_text":                   # typed line
+                ev = brain.parse(ev["value"])
+            elif ev.get("event") == "_speech":               # heard through the microphone
+                print(f"\n[voice] {ev['person']} said: \"{ev['value']}\"")
+                ev = brain.parse_speech(ev["value"], ev["person"])
+                pw = brain.S["people"].get(ev["person"], {}).get("where")
+                if pw:
+                    ev["where"] = pw
+            else:
+                where = ev.get("where") or {}
+                print(f"\n[camera] {ev['person']}: {ev['event']} {ev.get('value', '')}"
+                      f"  ({where.get('desc', '?')})")
+            brain.handle(ev)
+            brain.last_input = time.time()
+        print(brain.PROMPT, end="", flush=True)
+
+
+def current_speaker(perc):
+    """Who is talking? The closest person in view; else whoever was seen last (30 s); else 'someone'."""
+    now = time.monotonic()
+    here = [st for st in perc.people.values() if st.where and now - st.last_seen < 2.0]
+    if here:
+        return min(here, key=lambda st: st.where["dist"]).name
+    recent = [st for st in perc.people.values() if now - st.last_seen < 30.0]
+    if recent:
+        return max(recent, key=lambda st: st.last_seen).name
+    return "someone"
+
+
+def handle_line(line, bus, perc):
+    """One typed line (terminal or GUI). Returns False if the user asked to quit."""
+    brain.last_input = time.time()
+    line = line.strip()
+    if not line:
+        return True
+    cmd = line.lower()
+    parts = cmd.split()
+    if cmd in ("quit", "exit"):
+        return False
+    if parts[:1] == ["name"] and len(parts) == 3:
+        old, new = parts[1], parts[2]
+        with brain.lock:
+            ok_b = brain.rename(old, new)
+        ok_f = perc.rename(old, new) if perc else False
+        print(f"  {old} is now {new}" if (ok_b or ok_f) else f"  couldn't rename {old} (unknown, or {new} exists)")
+        return True
+    if cmd == "who":
+        now = time.monotonic()
+        here = [st for st in (perc.people.values() if perc else []) if st.present]
+        for st in here:
+            print(f"  {st.name}: {st.where['desc'] if st.where else '?'} (seen {now - st.last_seen:.1f}s ago)")
+        if not here:
+            print("  nobody in view")
+        return True
+    with brain.lock:
+        if cmd == "help":
+            print(brain.HELP + "\n  name person_3 alex | who")
+            return True
+        if cmd == "status":
+            brain.status(); return True
+        if cmd == "quiet":
+            brain.narrate = False; print("  narration off"); return True
+        if cmd == "loud":
+            brain.narrate = True; print("  narration on"); return True
+        if cmd == "reset":
+            brain.S = brain.default_state(); brain.D = brain.S["dog"]; brain.save()
+            print("  dog memory wiped (faces are still remembered; delete face_db.json to forget them)")
+            return True
+    bus.put({"event": "_text", "value": line})
+    return True
+
+
+def console(bus, perc, state):
+    while state["running"]:
+        try:
+            line = input("> ")
+        except (EOFError, KeyboardInterrupt):
+            state["running"] = False
+            break
+        if not handle_line(line, bus, perc):
+            state["running"] = False
+            break
+
+
+def main():
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        print("No display found. Run on the Pi desktop/VNC, or over SSH: DISPLAY=:0 python3 robodog.py")
+
+    tracker = imu = None
+    if USE_IMU:
+        try:
+            from berryimu import BerryIMU
+            from imu_pose import PoseTracker
+            imu = BerryIMU(use_baro=not GROUND_ROBOT)
+            tracker = PoseTracker(imu, ground_robot=GROUND_ROBOT)
+            tracker.start()
+        except Exception as e:
+            print(f"IMU off ({e}): locations will be relative to where Byte is facing")
+            tracker = None
+
+    camera = Camera()
+    perc = Perception(MODELS, FACE_DB)
+    bus = EventBus()
+    state = {"running": True}
+
+    if tracker:
+        while not tracker.ready:
+            time.sleep(0.05)
+
+    brain.S["here"] = []                     # nobody is confirmed here until the camera sees them
+
+    player = None
+    if USE_SOUND:
+        try:
+            from sounds import SoundPlayer
+            player = SoundPlayer()
+            brain.on_sound = player.play
+        except Exception as e:
+            print(f"[sound] off ({e})")
+    listener = None
+    if USE_VOICE:
+        from voice import VoiceListener
+        listener = VoiceListener(
+            on_text=lambda text: bus.put({"event": "_speech", "value": text, "person": current_speaker(perc)}),
+            is_muted=(player.is_busy if player else (lambda: False)))
+        listener.start()
+    print(brain.HELP + "\n  name person_3 alex | who")
+    threading.Thread(target=brain_worker, args=(bus,), daemon=True).start()
+    threading.Thread(target=brain.idle_loop, daemon=True).start()
+    threading.Thread(target=console, args=(bus, perc, state), daemon=True).start()
+
+    view = MapView(geo.FRAME_W, geo.FRAME_H)
+    map_img = np.zeros((geo.FRAME_H, geo.FRAME_W, 3), np.uint8)
+    next_map = 0.0
+    fps = 0.0
+    prev = time.monotonic()
+
+    try:
+        while state["running"]:
+            ok, frame = camera.read()
+            if not ok:
+                break
+            now = time.monotonic()
+            if tracker:
+                pos, R, still = tracker.get()
+            else:
+                pos, R, still = np.zeros(3), np.eye(3), True
+
+            events, frame = perc.process(frame, now, pos, R)
+            for ev in events:
+                bus.put(ev)
+
+            fps = 0.9 * fps + 0.1 / max(now - prev, 1e-6)
+            prev = now
+            cv2.putText(frame, f"{fps:.1f} FPS", (10, geo.FRAME_H - 12),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+
+            if now >= next_map:
+                next_map = now + MAP_REFRESH_S
+                status = (tracker.status if tracker and tracker.status else
+                          f"Byte ({pos[0]:+.2f}, {pos[1]:+.2f}) m   people in view: "
+                          f"{sum(st.present for st in perc.people.values())}")
+                trail = tracker.get_trail() if tracker else np.zeros((0, 3))
+                map_img = view.render(pos, R, trail, perc.map_objects(now), status)
+
+            cv2.imshow("Byte  [q quit | r reset IMU | a/d w/s rotate map]", cv2.hconcat([frame, map_img]))
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord("q"):
+                break
+            elif key == ord("r") and tracker:
+                print("Reset: set Byte down and don't touch it")
+                tracker.reset()
+            elif key == ord("a"):
+                view.rotate(d_azim=-10)
+            elif key == ord("d"):
+                view.rotate(d_azim=10)
+            elif key == ord("w"):
+                view.rotate(d_elev=5)
+            elif key == ord("s"):
+                view.rotate(d_elev=-5)
+    finally:
+        state["running"] = False
+        if listener:
+            listener.stop()
+        with brain.lock:
+            brain.save()
+        if tracker:
+            tracker.stop()
+        if imu:
+            imu.close()
+        camera.release()
+        cv2.destroyAllWindows()
+        print("\nBye! Byte's memory is saved.")
+
+
+if __name__ == "__main__":
+    main()
