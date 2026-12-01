@@ -1,0 +1,43 @@
+/*
+ * Design tokens for the Windows 98 look. Components only use these
+ * variables, so the palette can be swapped here.
+ */
+@import '@fontsource-variable/jetbrains-mono/index.css';
+
+:root {
+  /* Tahoma/MS Sans Serif where they exist (Windows, most Macs), else close enough. */
+  --ui: Tahoma, 'MS Sans Serif', 'Segoe UI', Geneva, Verdana, sans-serif;
+  /* The ASCII art needs a font whose glyphs are exactly 0.6em wide. */
+  --mono: 'JetBrains Mono Variable', 'Courier New', monospace;
+
+  --desktop: #008080;
+  --face: #c0c0c0;
+  --hilite: #ffffff;
+  --light: #dfdfdf;
+  --shadow: #808080;
+  --dark: #0a0a0a;
+  --text: #000000;
+  --disabled: #808080;
+  --field: #ffffff;
+  --select: #000080;
+  --select-text: #ffffff;
+  --title-a: #000080;
+  --title-b: #1084d0;
+  --title-idle-a: #808080;
+  --title-idle-b: #b5b5b5;
+  --tooltip: #ffffe1;
+  --screen: #000000;
+  --screen-text: #c8c8c8;
+  --danger: #800000;
+
+  /* The four-line bevels every Win98 control is built from. */
+  --raised: inset -1px -1px var(--dark), inset 1px 1px var(--light), inset -2px -2px var(--shadow),
+    inset 2px 2px var(--hilite);
+  --pressed: inset -1px -1px var(--hilite), inset 1px 1px var(--dark), inset -2px -2px var(--light),
+    inset 2px 2px var(--shadow);
+  --sunken: inset -1px -1px var(--hilite), inset 1px 1px var(--shadow), inset -2px -2px var(--light),
+    inset 2px 2px var(--dark);
+  --status-pane: inset -1px -1px var(--hilite), inset 1px 1px var(--shadow);
+
+  --taskbar-height: 30px;
+}
