@@ -9,3 +9,6 @@ venv/
 # Local environment and editor files
 .env
 .vscode/
+
+# Audio files
+*.wav

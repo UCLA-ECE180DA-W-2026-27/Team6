@@ -2,6 +2,7 @@
 
 The audio module listens for speech through a Seeed ReSpeaker-compatible input,
 uses Silero VAD to detect utterances, and transcribes them with Faster-Whisper.
+It can also play local dog-bark WAV clips through a compatible ReSpeaker output.
 
 ## Setup
 
@@ -14,8 +15,8 @@ python -m pip install -r requirements.txt
 ```
 
 On Raspberry Pi/Linux, `sounddevice` also requires the PortAudio system library
-and a working audio input device. The script currently expects a ReSpeaker
-device with at least two input channels.
+and working audio input/output devices. The speech listener expects at least
+two input channels; playback expects at least two output channels.
 
 ## Run
 
@@ -28,6 +29,33 @@ python audio_module/whisper_audio2txt.py
 The Silero VAD model is loaded from beside the script, regardless of the current
 working directory. Faster-Whisper downloads its selected speech model the first
 time it runs.
+
+To play the named bark and whimper clips in sequence, run:
+
+```bash
+python audio_module/audio_player.py
+```
+
+To interactively choose any `.wav` file in the module directory, including the
+whimper, run:
+
+```bash
+python audio_module/audio_player_tester.py
+```
+
+The WAV files are ignored individually by Git and can be packaged for sharing:
+run `make zip` to create `audio_module/audio_assets.zip`, then run `make` to
+extract any missing WAV files. Extraction does not overwrite existing files.
+
+`play_audio()` blocks until playback finishes and then returns `0`. Run it in a
+worker thread or task if playback should happen alongside other actions. The
+named clip constants can be passed directly:
+
+```python
+from audio_module.audio_player import NEUTRAL_BARK, play_audio
+
+result = play_audio(NEUTRAL_BARK)
+```
 
 ## Use from another Python program
 
@@ -54,7 +82,7 @@ repeating three-second windows, wait for active speech to finish (up to 10
 extra seconds), then print each batch of transcriptions:
 
 ```bash
-python3 audio_module/dummy_main.py
+python3 audio_module/audio_test_main.py
 ```
 
 Before redistributing the checked-in `silero_vad.onnx` model, verify its source
