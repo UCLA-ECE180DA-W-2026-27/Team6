@@ -23,6 +23,7 @@ import numpy as np
 
 import dog_brain as brain
 import geometry as geo
+from camera import Camera
 from map_view import MapView
 from perception import Perception
 
@@ -40,45 +41,6 @@ GROUND_ROBOT = True        # Byte drives on the floor: keeps the map flat
 ROBOT = {"nav": None, "drive": None}   # filled in at startup so typed commands can reach them
 MAP_REFRESH_S = 0.3
 STALE_EVENT_S = 15.0       # mood/gesture events older than this are skipped (brain was busy)
-
-
-# ---------------- camera ----------------
-class Camera:
-    def __init__(self):
-        self.picam = self.cap = None
-        try:
-            from picamera2 import Picamera2
-            self.picam = Picamera2()
-            main = {"format": "RGB888", "size": (geo.FRAME_W, geo.FRAME_H)}
-            try:
-                self.picam.configure(self.picam.create_preview_configuration(main=main, raw={"size": (1296, 972)}))
-            except Exception:
-                self.picam.configure(self.picam.create_preview_configuration(main=main))
-            self.picam.start()
-            time.sleep(1.0)
-            print("Camera: Picamera2")
-        except Exception as e:
-            print(f"Picamera2 unavailable ({e}); trying USB webcam")
-            self.picam = None
-            self.cap = cv2.VideoCapture(0)
-            self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, geo.FRAME_W)
-            self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, geo.FRAME_H)
-            if not self.cap.isOpened():
-                raise RuntimeError("no camera found")
-
-    def read(self):
-        if self.picam is not None:
-            return True, self.picam.capture_array()
-        ok, f = self.cap.read()
-        if ok and f.shape[:2] != (geo.FRAME_H, geo.FRAME_W):
-            f = cv2.resize(f, (geo.FRAME_W, geo.FRAME_H))
-        return ok, f
-
-    def release(self):
-        if self.picam is not None:
-            self.picam.stop(); self.picam.close()
-        if self.cap is not None:
-            self.cap.release()
 
 
 # ---------------- event queue: camera -> brain ----------------

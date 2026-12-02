@@ -6,7 +6,7 @@ import json, os, random, re, threading, time, urllib.request
 
 DOG_MODEL = "robodog"      # personality model built from the Modelfile
 PARSE_MODEL = "qwen2.5:0.5b"  # plain model for turning free text into events
-URL = "http://localhost:11434/api/chat"
+URL = os.environ.get("OLLAMA_URL", "http://localhost:11434/api/chat")
 MEM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dog_memory.json")
 IDLE_S = 30                # seconds of no input before the dog acts on its own
 
