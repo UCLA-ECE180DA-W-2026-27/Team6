@@ -117,6 +117,15 @@ If `rp4-langone.local` doesn't resolve, use the Pi's IP address (`hostname -I` o
 Your `face_db.json` and `dog_memory.json` now live on the **laptop** (in the repo folder). To keep the
 people Byte already knows, copy them over from the old Pi setup.
 
+### Laptop audio (temporary)
+
+To use the laptop's mic and speaker for Byte (details in `audio_module_laptop/README.md`):
+
+```bat
+pip install -r audio_module_laptop\requirements.txt
+python gui.py --body rp4-langone.local --laptop-audio
+```
+
 ## 4. Network
 
 Both machines must be on the same network. The robot will see roughly 0.6 MB/s of video plus small commands.

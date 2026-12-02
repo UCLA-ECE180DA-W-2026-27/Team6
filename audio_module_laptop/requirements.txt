@@ -1,0 +1,5 @@
+# Laptop mic + speaker (temporary). pip install -r audio_module_laptop\requirements.txt
+numpy
+sounddevice
+onnxruntime
+faster-whisper

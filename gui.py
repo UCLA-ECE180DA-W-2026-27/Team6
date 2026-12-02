@@ -20,6 +20,7 @@ Run:  python3 gui.py                        everything on this machine (the Pi)
       (F11 = fullscreen, Esc = leave fullscreen)
 """
 import argparse
+import os
 import queue
 import re
 import sys
@@ -81,7 +82,8 @@ brain.PROMPT = ""
 
 # ---------------- everything that isn't the GUI ----------------
 class Backend:
-    def __init__(self):
+    def __init__(self, laptop_audio=False):
+        self.laptop_audio = laptop_audio       # use this laptop's mic + speaker (audio_module_laptop)
         self.bus = RD.EventBus()
         self.tracker = self.imu = self.perc = self.player = self.listener = None
         self.drive = self.nav = None
@@ -128,6 +130,13 @@ class Backend:
                 brain.on_sound = self.player.play
             except Exception as e:
                 print(f"[sound] off ({e})")
+        if self.laptop_audio:                  # laptop speaker replaces any local/Pi player
+            try:
+                from audio_module_laptop.audio_player import LaptopPlayer
+                self.player = LaptopPlayer()
+                brain.on_sound = self.player.play
+            except Exception as e:
+                print(f"[sound] off ({e})")
         if RD.USE_EYES and not self.body:
             from eyes import start_eyes
             self.eyes = start_eyes()
@@ -138,9 +147,13 @@ class Backend:
                 if play:
                     play(sound)
             brain.on_sound = on_sound
-        if RD.USE_VOICE:
+        if RD.USE_VOICE or self.laptop_audio:
             try:
+                import voice
                 from voice import VoiceListener
+                if self.laptop_audio:          # system default mic, not pick_mic()'s USB-first choice
+                    from audio_module_laptop.whisper_audio2txt import find_laptop_mic
+                    voice.MIC_DEVICE = find_laptop_mic()
                 self.listener = VoiceListener(self._on_speech,
                                               is_muted=self.player.is_busy if self.player else (lambda: False))
                 self.listener.start()
@@ -713,10 +726,13 @@ def main():
     ap = argparse.ArgumentParser(description="Byte dashboard")
     ap.add_argument("--body", default=RD.BODY_HOST, metavar="HOST",
                     help="Pi running body_server.py (or set BYTE_BODY); omit to use this machine's hardware")
+    ap.add_argument("--laptop-audio", action="store_true",
+                    default=os.environ.get("BYTE_LAPTOP_AUDIO") == "1",
+                    help="use this laptop's mic and speaker (or set BYTE_LAPTOP_AUDIO=1)")
     args, _ = ap.parse_known_args()
     RD.BODY_HOST = args.body
     root = tk.Tk()
-    be = Backend()
+    be = Backend(laptop_audio=args.laptop_audio)
     Dashboard(root, be)
     def terminal():                      # typing in the terminal still works too
         while True:
