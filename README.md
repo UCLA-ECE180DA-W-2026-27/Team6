@@ -136,6 +136,18 @@ python3 robodog.py      # same system, plain OpenCV window + terminal
 python3 dog_brain.py    # brain only, type events by hand (no hardware)
 ```
 
+**Pi 4 + laptop (Pi = body, laptop = brain).** The Pi 4 is too slow for everything, so the laptop runs vision,
+the LLM, navigation and the dashboard, and the Pi streams camera + IMU and drives the motors/eyes:
+
+```bash
+python3 body_server.py                       # on the Pi (motors start disabled)
+python gui.py --body rp4-langone.local       # on the laptop (or set BYTE_BODY=rp4-langone.local)
+python remote_body.py rp4-langone.local      # link check: fps, latency, pose, Pi temperature
+```
+
+If the laptop disconnects or the Wi-Fi drops for 1 s, the Pi turns the motors off. Full setup (wiring
+checklist, Windows install, hotspot): [docs/PI4_LAPTOP_SETUP.md](docs/PI4_LAPTOP_SETUP.md).
+
 Keep Byte still for ~2 s at startup while the IMU calibrates.
 
 **Driving.** Motors start **disabled**. Enable them with the dashboard's **Motors** button (or type `drive on`).
@@ -166,6 +178,9 @@ close your eyes (tired); thumbs up/down, open palm (= "sit"), point up (= "come"
 | `eyes.py` | Animated eyes (Pi port of `extras/Display_pico.c`): idle blinks and glances, 8 moods driven by Byte's sounds |
 | `navigator.py` | Turns Byte's actions into motion: approach/follow a person, search, spins, wiggles, back away |
 | `robodog.py` | Main program: wires camera, IMU, mic, speaker and brain together; event queue |
+| `body_server.py` | Pi 4 body: streams camera + IMU to the laptop, runs motors/eyes/speaker on command, stops on link loss |
+| `remote_body.py` | Laptop side of the link: the Pi's hardware as drop-in objects; `python remote_body.py <pi>` checks the link |
+| `link.py`, `camera.py` | Wire protocol (TCP 8765); camera (Picamera2 or USB webcam) |
 | `dog_brain.py` | Byte's brain: people, relationships, obedience, moods, LLM thoughts, sound choice, NAV, profiles |
 | `Modelfile` | Ollama personality for Byte (`ollama create robodog -f Modelfile`) |
 | `perception.py` | Faces (YuNet), identity (SFace + `face_db.json`), expressions + gestures (MediaPipe), location, debounced events |
@@ -176,7 +191,7 @@ close your eyes (tired); thumbs up/down, open palm (= "sit"), point up (= "come"
 | `geometry.py` | Camera model (OV5647 FOV), pixel + distance → 3D position |
 | `map_view.py` | 3D map rendering |
 | `imu_check.py` | IMU-only test |
-| `models/download_models.sh` | Downloads the vision models |
+| `models/download_models.sh`, `.py` | Downloads the vision models (`.py` also works on Windows) |
 | `extras/` | Earlier standalone tools: BerryIMU readers (I²C/SPI), the first vision+depth demo, general object mapper |
 
 ## Tuning

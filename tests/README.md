@@ -14,6 +14,7 @@ All of these run on a laptop or the Pi with simulated hardware. They never touch
 | `test_full.py` | robodog.py main loop + brain + fake Ollama server + rename | `python3 tests/test_full.py` |
 | `test_voice.py` | Speech → command/praise/scold/talk, sound choice validation, mute while barking | `python3 tests/test_voice.py` |
 | `test_gui.py` / `test_gui_full.py` | Real gui.py under a virtual display with fake camera/IMU/mic/Ollama (+ fake GPIO/SPI so drive + eyes run); saves screenshots `tests/gui_*.png` | `xvfb-run -s "-screen 0 1600x950x24" python3 tests/test_gui_full.py` |
+| `test_remote_body.py` | Pi body server ↔ laptop client: frames/pose, drive + enable, watchdog, link loss → motors disabled, reconnect, token, Navigator over the link, gui Backend with `--body` (skipped without cv2) | `python3 tests/test_remote_body.py` |
 | `drag_test.py` | 3D map drag-rotate survives refresh | `xvfb-run python3 tests/drag_test.py` |
 
 Needs: numpy, opencv-python(-headless), matplotlib, pillow, tkinter (GUI tests), xvfb

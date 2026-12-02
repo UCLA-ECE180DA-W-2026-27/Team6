@@ -1,0 +1,15 @@
+# Laptop = Byte's BRAIN (gui.py --body <pi>): perception, Ollama brain, navigator, dashboard.
+# Windows: use Python 3.11 or 3.12 (MediaPipe wheels). Tk ships with the python.org installer.
+numpy
+opencv-python>=4.8
+mediapipe>=0.10
+matplotlib
+pillow
+
+# Optional: Pi-side JPEG decoder fallback (cv2 is used when present)
+# simplejpeg
+
+# Optional, later: laptop microphone for voice commands (voice.py + audio_module)
+# faster-whisper
+# onnxruntime
+# sounddevice

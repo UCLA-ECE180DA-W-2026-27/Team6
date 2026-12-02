@@ -1,0 +1,28 @@
+# Starts Byte's body server when the Pi boots. Motors always start DISABLED.
+#
+# Install (edit User / paths first if your username or repo folder differ):
+#   sudo cp pi/byte-body.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now byte-body
+# Logs:  journalctl -u byte-body -f        Stop:  sudo systemctl stop byte-body
+# Shared secret (optional): put  BYTE_TOKEN=something  in /etc/default/byte-body
+[Unit]
+Description=Byte robot dog - body server (camera, IMU, motors, eyes)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pedro
+WorkingDirectory=/home/pedro/Team6
+EnvironmentFile=-/etc/default/byte-body
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/pedro/Team6/body_server.py
+# body_server.py turns the motors off and closes the GPIO pins on SIGTERM
+KillSignal=SIGTERM
+TimeoutStopSec=5
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

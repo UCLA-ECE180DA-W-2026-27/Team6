@@ -14,6 +14,7 @@ You can still type in the terminal, same as dog_brain.py, plus:
 """
 import collections
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -206,7 +207,7 @@ def console(bus, perc, state):
 
 
 def main():
-    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+    if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
         print("No display found. Run on the Pi desktop/VNC, or over SSH: DISPLAY=:0 python3 robodog.py")
 
     tracker = imu = body = None

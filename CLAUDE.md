@@ -80,7 +80,7 @@ square pin-1 pad. A mirrored pin killed the whole I2C bus once.
 |---|---|
 | `gui.py` | Tk dashboard (main entry for demos): camera, 3D map (drag), Byte's mind (thought/ACTION/VOICE/NAV), people cards with relationship bars + AI profiles, status pills (IMU CAM EYES MIC SOUND AI DRIVE), command box, "Pretend I said" buttons, Motors toggle, STOP, arrow keys = manual drive. Captures stdout into the log via a Tee. Backend thread boots subsystems; vision loop in a thread |
 | `robodog.py` | Wiring + config flags (`USE_IMU/USE_DRIVE/USE_EYES=True`, `USE_VOICE/USE_SOUND=False`, `GROUND_ROBOT=True`), `EventBus` (coalesces mood/gesture/location per person, drops stale), `brain_worker`, `handle_line` (shared typed commands), `current_speaker`, `ROBOT` dict, plain OpenCV-window mode |
-| `dog_brain.py` | Original team brain extended: people/rel/obedience, LLM thoughts via Ollama HTTP (`URL = http://localhost:11434/api/chat`, models `robodog` + `qwen2.5:0.5b`), JSON-schema replies, `SOUNDS` + `ALLOWED_SOUNDS`, NAV lines, `on_action`/`on_sound` hooks, `parse_speech`, praise/scold, AI character profiles (`update_profile`, every `PROFILE_EVERY=4`), `rename`, location in prompts, transient "someone" speaker. Still runs standalone (typed events) |
+| `dog_brain.py` | Original team brain extended: people/rel/obedience, LLM thoughts via Ollama HTTP (`URL` = env `OLLAMA_URL` or `http://localhost:11434/api/chat`, models `robodog` + `qwen2.5:0.5b`), JSON-schema replies, `SOUNDS` + `ALLOWED_SOUNDS`, NAV lines, `on_action`/`on_sound` hooks, `parse_speech`, praise/scold, AI character profiles (`update_profile`, every `PROFILE_EVERY=4`), `rename`, location in prompts, transient "someone" speaker. Still runs standalone (typed events) |
 | `Modelfile` | Ollama personality for Byte (`ollama create robodog -f Modelfile`) |
 | `perception.py` | YuNet (`cv2.FaceDetectorYN`) + SFace (`cv2.FaceRecognizerSF`, cosine `MATCH_THR=0.363`, voting `ID_VOTES=3`, enroll after `ENROLL_FRAMES=10`) + MediaPipe face landmarker (blendshapes → happy/sad/angry/excited/tired/neutral) + gesture recognizer (thumbs up/down, open palm, fist, point, peace, love); distance from face width (`FACE_W_M=0.16`); emits debounced events new_person/mood/gesture/location/leave with `where` {x,y,z,dist,bearing,desc} |
 | `navigator.py` | Action → motion generators at 20 Hz: approach/follow (live camera bearing; pivot by stopping inner track when \|b\|>`STEER_DEG`; pulsed full-power turn-in-place when \|b\|>`FACE_FIRST_DEG`; search toward last bearing for `SEARCH_S`), spin via IMU yaw, back_away, wiggles, explore, stop; manual override |
@@ -91,9 +91,13 @@ square pin-1 pad. A mirrored pin killed the whole I2C bus once.
 | `map_view.py` | matplotlib 3D map (Agg) for robodog.py; gui.py draws its own TkAgg map |
 | `voice.py` | Thread around team `audio_module.transcribe_sentences` (unchanged); `pick_mic()` (ReSpeaker → USB → default), quiet retries, ignores own barks |
 | `sounds.py` | 7 synthesized dog sounds (drop real WAVs in `sounds/` to override), non-blocking player, `busy_until` mute window |
-| `audio_module/` | Team's speech-to-text (Silero VAD + Faster-Whisper). **Teammates added `audio_player.py` + `audio_assets.zip` in the GitHub repo** that are not in this package — merge with the repo |
+| `audio_module/` | Team's speech-to-text (Silero VAD + Faster-Whisper), plus teammates' `audio_player.py` + `audio_assets.zip` (`make` unzips the .wav files) |
 | `extras/` | berryimu_v3.py (I2C reader), berryimu_v3_spi.py, tamagotchi_vision_pi.py (first vision+depth demo), robot_map.py + object_map.py (general object mapper), Display_pico.c |
-| `tests/` | Simulations with fakes — see tests/README.md |
+| `body_server.py` | **Pi = body.** Serves camera JPEGs + IMU pose + telemetry over TCP 8765; takes drive/enable/stop/mood/sound/imu_reset. Motors disabled on disconnect or 1 s silence; optional `BYTE_TOKEN`. No cv2 needed |
+| `remote_body.py` | **Laptop = brain.** `BodyClient(host)` with proxies `.camera/.tracker/.drive/.eyes/.player` matching the local classes (drive's enabled/left/right mirror Pi telemetry); auto-reconnect; CLI link check + `--drive-test` |
+| `link.py` | Wire protocol: `!II` (JSON len, payload len) + JSON header + JPEG payload; `PORT=8765`, `LINK_TIMEOUT_S=1.0` |
+| `camera.py` | `Camera` (Picamera2, USB-webcam fallback; cv2 imported lazily). `robodog.Camera` still works |
+| `tests/` | Simulations with fakes — see tests/README.md. `test_remote_body.py` = body/brain link |
 
 ## 6. Install & run (Pi)
 ```bash
@@ -135,7 +139,18 @@ Per-subsystem checks: `i2cdetect -y 1`, `python3 imu_check.py`, `rpicam-hello -t
 - Not working: ReSpeaker mic/speaker (voice/sound off by default; "Pretend I said" buttons).
 - Magnetometer 0x1C dropped off after rewiring (unused).
 
-## 9. NEXT TASK: Pi 4 (2 GB) + laptop offload
+## 9. Pi 4 (2 GB) + laptop offload — IMPLEMENTED (branch `pi4-laptop-offload`), not yet tried on hardware
+Setup guide: `docs/PI4_LAPTOP_SETUP.md`. Laptop = Windows. Pi: `python3 body_server.py`
+(or `pi/byte-body.service`). Laptop: `python gui.py --body rp4-langone.local` (or `BYTE_BODY=...`,
+`host:port` allowed). One `--body`/`BYTE_BODY` switch: unset = everything local as before.
+Built as proxies with the same interfaces as the hardware classes, so Navigator/Perception/brain/gui
+are unchanged apart from boot wiring, a BODY status pill, and waiting (not quitting) through link drops.
+Link-loss safety: Pi disables motors on disconnect or `LINK_TIMEOUT_S` (1 s) silence; laptop pings 5 Hz;
+re-enable is manual. Verified in `tests/test_remote_body.py` (also gui.Backend over the link when
+laptop deps exist). Tests now force `sys.modules["gpiozero"] = None` so they never toggle real pins on the Pi.
+Follow-ups: laptop mic with voice.py (HAT dead); measure real Wi-Fi FPS/latency; move AIN1/AIN2.
+
+Original notes:
 Pi 4 alone would be ~2–3x slower (LLM thoughts 15–30+ s, vision ~4–8 FPS, 2 GB RAM tight).
 Agreed direction: **Pi 4 = body, laptop = brain**:
 - Pi runs a small "body server": camera capture (JPEG frames ~15 FPS, 640x480), IMU pose,

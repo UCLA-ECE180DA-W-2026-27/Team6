@@ -1,0 +1,8 @@
+# Pi 4 = Byte's BODY (body_server.py). Almost everything comes from apt, not pip:
+#
+#   sudo apt install -y python3-picamera2 python3-simplejpeg python3-numpy python3-gpiozero \
+#                       python3-lgpio python3-spidev python3-smbus2 i2c-tools
+#
+# No OpenCV, MediaPipe or Ollama on the Pi: those run on the laptop (requirements-laptop.txt).
+# Only needed if python3-smbus2 isn't available from apt:
+smbus2
