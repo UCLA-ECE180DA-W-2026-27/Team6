@@ -109,7 +109,7 @@ def run_checks(be, set_, remote):
         set_("drive", FAIL, "no drivetrain")
     else:
         set_("drive", WARN if not be.drive.enabled else OK,
-             "motors OFF - click 'Motors' before the spin" if not be.drive.enabled else "motors ON")
+             "motors not enabled yet - check the Pi link" if not be.drive.enabled else "motors ON")
 
     if be.player is None:
         set_("speaker", FAIL, "no speaker (pip install -r audio_module_laptop\\requirements.txt)")

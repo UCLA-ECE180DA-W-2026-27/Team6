@@ -13,8 +13,8 @@ The Pi 4 (2 GB) is too slow to run everything (LLM thoughts 15–30 s, vision 4�
 They talk over one TCP connection on port **8765** (`link.py`). The laptop connects to the Pi, so
 Windows needs no firewall rule for incoming connections.
 
-**Safety, in short:** motors always start **disabled**. If the laptop closes, crashes, or goes silent for
-1 s (Wi-Fi drop), the Pi **disables the motors**. They stay off until you click **Motors** again. The
+**Safety, in short:** the dashboard **enables the motors as soon as it connects**. If the laptop closes, crashes, or goes silent for
+1 s (Wi-Fi drop), the Pi **disables the motors**. The dashboard re-enables them when it reconnects. The
 0.4 s drive watchdog still applies on top of that.
 
 Running everything on the Pi still works: `python3 gui.py` without `--body`.
@@ -27,7 +27,7 @@ The Pi 5 died right after full-power motor tests with everything attached (cause
 power the Pi 4:
 
 - [ ] **Motor battery unplugged.** Plug it in only after the Pi has booted and `body_server.py` is running
-      (motors start disabled).
+      (motors go live as soon as the laptop connects).
 - [ ] Motor driver **Vcc → motor battery +** only. Never a Pi pin. Only **GND** is shared (Pi pin 14 ↔ driver GND ↔ battery −).
 - [ ] No 5 V on a 3.3 V/GPIO pin. Count pins from the **square pin-1 pad**.
 - [ ] Pin 1 (3.3 V) feeds only the IMU, pin 17 (3.3 V) only the display logic, pin 4 (5 V) only the display backlight.
@@ -145,11 +145,11 @@ Both machines must be on the same network. The robot will see roughly 0.6 MB/s o
 
 1. Dashboard: camera feed with face boxes and names; the **BODY** pill is green with the Pi temperature;
    the AI thoughts come from the laptop's Ollama. The eyes on the Pi change with Byte's moods.
-2. Click **Motors: OFF** to turn them on, type `go spin`, try the arrow keys, then **Pretend I said: Come here**. The brain
+2. The **Motors** button should already read ON. Type `go spin`, try the arrow keys, then **Pretend I said: Come here**. The brain
    picks follow and the tracks drive.
 3. Close the dashboard or turn off Wi-Fi: the tracks stop at once, and the Pi logs
    `laptop ... gone - motors DISABLED`. The **BODY** pill turns red (`LINK LOST`) and the dashboard keeps
-   reconnecting. After it reconnects, the motors are still off until you click Motors again.
+   reconnecting. After it reconnects, the motors are enabled again automatically.
 
 Motor test over the network: `python remote_body.py rp4-langone.local --drive-test`.
 

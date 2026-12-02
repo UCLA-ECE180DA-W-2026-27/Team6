@@ -121,6 +121,8 @@ class Backend:
             self.cam_status = f"connecting to {RD.BODY_HOST}..."
             self.body = RD.connect_body(RD.BODY_HOST)
             camera, self.tracker, self.drive, self.eyes, self.player = RD.body_parts(self.body)
+            if self.drive is not None:
+                self.drive.enable(True)        # motors ON by default (explicit request); the Pi still cuts them on link loss
             if self.player:
                 brain.on_sound = self.player.play
         elif RD.USE_SOUND:
@@ -447,7 +449,7 @@ class Dashboard:
         if self.root.focus_get() is self.entry or not self.be.nav:
             return
         if not self.be.drive.enabled:
-            print("  (motors are off - click 'Motors: OFF' to enable)")
+            print("  (motors not enabled yet - check the BODY link)")
             return
         self.be.nav.drive_manual(*lr)
 
@@ -457,8 +459,9 @@ class Dashboard:
         print("STOP")
 
     def toggle_motors(self):
+        # Motors are enabled at all times now; STOP / space bar stop movement instead.
         if self.be.drive:
-            self.be.drive.enable(not self.be.drive.enabled)
+            print("  (motors are always enabled - use STOP to stop Byte)")
         else:
             print("  (no drivetrain)")
 
@@ -559,6 +562,8 @@ class Dashboard:
     def _tick_status(self):
         be = self.be
         b = be.body
+        if b is not None and b.connected and be.drive is not None and not be.drive.enabled:
+            be.drive.enable(True)   # motors stay ENABLED at all times (explicit request); the Pi's 0.4 s watchdog still stops movement if commands stop
         if b is None:
             self._pill("body", "BODY local", PANEL2)
         elif not b.connected:

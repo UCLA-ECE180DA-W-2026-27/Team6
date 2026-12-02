@@ -118,7 +118,7 @@ def main():
     threading.Thread(target=terminal, daemon=True).start()
     print(f"Byte DEMO. Real AI: {brain.DOG_MODEL} at {brain.URL}")
     print("Routine: show your face -> say \"Byte, spin\" -> open palm -> thumbs up -> thumbs down.")
-    print("Motors start OFF: click 'Motors' before the spin. STOP button / space bar stop at once.")
+    print("Motors enable automatically when the Pi connects. STOP button / space bar stop at once.")
     print(f"Typed: spin | stop | eyes   (AI narration {'on' if brain.narrate else 'off'})")
     root.mainloop()
 

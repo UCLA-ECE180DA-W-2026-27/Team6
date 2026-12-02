@@ -148,7 +148,7 @@ def perform(step, be):
             print("[demo] no drivetrain - can't spin")
         else:
             if not nav.drive.enabled:
-                print("[demo] motors are OFF - click 'Motors' to let Byte spin")
+                print("[demo] motors not enabled yet - check the Pi link")
             nav.do("spin")
     return True
 

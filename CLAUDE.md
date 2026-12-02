@@ -21,9 +21,10 @@ fully local LLM, moddable behavior, (planned) wireless app. Byte:
   (`ALLOWED_SOUNDS` per action in dog_brain.py).
 - **Fault tolerant subsystems.** Any of camera / IMU / mic / speaker / eyes / motors can be
   missing and Byte still runs (each prints "[x] off (...)").
-- **Motor safety.** Motors start DISABLED; enable via dashboard button or `drive on`.
-  0.4 s watchdog stops motors if commands stop. STOP = space bar / red button / `stop`.
-  Never let anything run the motors at startup.
+- **Motors are live as soon as the laptop connects** (team decision, Dec 2026): `gui.py` enables them
+  and re-enables them after a reconnect, so Byte can act on its decisions with no extra click.
+  0.4 s watchdog stops motors if commands stop. The Pi still disables them on link loss.
+  STOP = space bar / red button / `stop`.
 - **Privacy.** `face_db.json` (face fingerprints) and `dog_memory.json` (people, moods,
   profiles) are git-ignored. Tests must never touch the real files (they use a temp dir).
 - **Copy tests' approach:** everything is testable without hardware via fakes (see tests/).

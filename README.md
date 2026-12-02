@@ -113,7 +113,7 @@ python3 dog_brain.py    # brain only, type events by hand (no hardware)
 the LLM, navigation and the dashboard, and the Pi streams camera + IMU and drives the motors/eyes:
 
 ```bash
-python3 body_server.py                       # on the Pi (motors start disabled)
+python3 body_server.py                       # on the Pi (motors go live when the laptop connects)
 python gui.py --body rp4-langone.local       # on the laptop (or set BYTE_BODY=rp4-langone.local)
 python remote_body.py rp4-langone.local      # link check: fps, latency, pose, Pi temperature
 ```
@@ -123,7 +123,8 @@ checklist, Windows install, hotspot): [docs/PI4_LAPTOP_SETUP.md](docs/PI4_LAPTOP
 
 Keep Byte still for ~2 s at startup while the IMU calibrates.
 
-**Driving.** Motors start **disabled**. Enable them with the dashboard's **Motors** button (or type `drive on`).
+**Driving.** With a laptop connected to the Pi, motors are **enabled automatically**. Running everything on one
+machine, enable them by typing `drive on`.
 Then Byte drives on his own: follow / sniff / nuzzle steer toward the person using the camera's live bearing
 (he turns toward where he last saw you if you leave the view), spin uses the IMU gyro, back_away reverses,
 jump / play_bow / wag_tail wiggle, sit / lie_down stop.

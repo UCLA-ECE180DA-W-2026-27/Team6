@@ -41,8 +41,8 @@ the view sweep round during the spin. If the IMU check is red, the map stays put
 
 1. **Pi:** motor battery **unplugged**. Boot, then `cd ~/Team6 && python3 body_server.py`.
 2. **Laptop:** start Ollama, then run the one command above.
-3. Keep Byte still while the IMU calibrates. Plug in the motor battery, then click **Motors** just
-   before the spin.
+3. Keep Byte still while the IMU calibrates. Plug in the motor battery just before the spin. Motors are
+   already enabled once the laptop connects, so keep clear of the tracks.
 
 ## Rehearsing each part separately (optional)
 
