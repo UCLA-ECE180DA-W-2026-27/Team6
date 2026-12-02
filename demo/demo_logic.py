@@ -2,7 +2,7 @@
 Demo routine for Byte: the decision layer and the spin behaviour, kept apart from the main program.
 
   face seen            -> greet (AI: curious / happy / excited), no driving
-  "Byte, spin"         -> continuous counter-clockwise spin, RIGHT track only, until stopped (SPIN_MAX_S cap)
+  "Byte, spin"         -> counter-clockwise spin, RIGHT track only: 10 s on, 3 s pause, repeating until stopped (SPIN_MAX_S cap)
   open palm / "stop"   -> stop at once, sit
   thumbs up            -> AI: happy or excited bark, matching eyes
   thumbs down          -> AI: sad whine or scared whimper, sad eyes
@@ -29,7 +29,9 @@ import dog_brain as brain          # noqa: E402
 import navigator                   # noqa: E402
 
 SPIN_POWER = 1.0           # right track forward; left track off (it doesn't work right now)
-SPIN_MAX_S = 30.0          # safety: a spin never runs longer than this
+SPIN_ON_S = 10.0           # each burst of spinning
+SPIN_PAUSE_S = 3.0         # rest between bursts
+SPIN_MAX_S = 300.0         # safety: the spin loop never runs longer than this
 MOOD_HOLD_S = 10.0         # how long the eyes keep a demo mood
 EYE_SHOW_S = 2.0           # per mood in the eye show
 GESTURE_HOLD_S = 0.25      # palm held this long counts (main program: 0.5 s); the spin gives only a short look
@@ -110,9 +112,10 @@ class DemoNav(navigator.Navigator):
         return None, action
 
     def _spin_right_track(self):
-        end = time.monotonic() + SPIN_MAX_S
-        while time.monotonic() < end:
-            yield 0.0, SPIN_POWER
+        start = time.monotonic()
+        while time.monotonic() - start < SPIN_MAX_S:
+            in_burst = (time.monotonic() - start) % (SPIN_ON_S + SPIN_PAUSE_S) < SPIN_ON_S
+            yield 0.0, SPIN_POWER if in_burst else 0.0
         print(f"[drive] spin safety limit ({SPIN_MAX_S:g} s) - stopping")
 
 

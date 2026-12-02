@@ -21,7 +21,7 @@ This opens the normal dashboard and a **checklist window** (F2 brings it back):
 | You do | Python does at once | The real AI picks (then Python checks it) |
 |---|---|---|
 | Stand in front of the camera | "Person 1" box + card + dot on the 3D map | curious huff / happy / excited bark; eyes match |
-| Say **"Byte, spin!"** | Spins counter-clockwise **non-stop**, right track only (30 s limit) | excited or happy bark; eyes match |
+| Say **"Byte, spin!"** | Spins counter-clockwise, right track only: **10 s on, 3 s pause**, repeating until stopped (5 min limit) | excited or happy bark; eyes match |
 | Show an **open palm** next to your face | Stops at once | silence, happy bark or curious huff |
 | **Thumbs up** | – | happy or excited bark; eyes match |
 | **Thumbs down** | – | sad whine or scared whimper; eyes sad |
