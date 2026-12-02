@@ -35,45 +35,35 @@ fully local LLM, moddable behavior, (planned) wireless app. Byte:
 | Raspberry Pi 4 2 GB | **New main board** (not yet set up). Needs 64-bit Pi OS, heatsink+fan, 15-pin camera cable |
 | Arducam OV5647 | CSI ribbon, Picamera2. FOV ~53.5° x 41.4° |
 | BerryIMUv3 | LSM6DSL 0x6A, LIS3MDL 0x1C (mag, unused), BMP388 0x77, I2C bus 1 |
-| Keyestudio ReSpeaker 2-Mic HAT | WM8960 0x1A. **Never worked**: chip never ACKed on I2C (`i2cset -y 1 0x1a 0x1e 0x00` → Write failed) even with correct power. Pi 5 support is poor; Pi 4 + HinTak/seeed-voicecard should be better |
+| Keyestudio ReSpeaker 2-Mic HAT | **Dropped from the build (Dec 1).** WM8960 0x1A. Never worked: chip never ACKed on I2C (`i2cset -y 1 0x1a 0x1e 0x00` → Write failed) even with correct power. Pi 5 support is poor; Pi 4 + HinTak/seeed-voicecard should be better |
 | 320x480 SPI LCD | ILI9486-type, **"16bit" protocol** (every byte sent as 16-bit; found with `eyes.py --probe`). Waveshare-3.5"-style pinout |
 | Dual H-bridge driver | AIN1/AIN2 = right motor (A), BIN1/BIN2 = left motor (B). IN1=1,IN2=0 fwd; 0,1 back; 0,0 stop |
 | Motors | Weak below full PWM → `FULL_POWER = True` (tracks only ±100% or stop) |
 | Power | Pi on 5V 3A USB-C. Motor battery separate; only GND shared |
 
-## 4. Wiring (jumper wires; HAT is NOT stacked). Breadboard rows: 3V3 (pin 17), SDA (pin 3), SCL (pin 5)
+## 4. Wiring (Pi 4, Dec 1 2026; jumper wires straight to the header, no HAT, no breadboard)
 | Pi pin | Function | Connected to |
 |---|---|---|
-| 1 | 3.3V | HAT pin 1 |
-| 2 | 5V | HAT pin 2 |
-| 3 | GPIO2 SDA | SDA row → HAT pin 3, IMU SDA |
+| 1 | 3.3V | IMU VCC |
+| 3 | GPIO2 SDA | IMU SDA |
 | 4 | 5V | Display 5V (backlight) |
-| 5 | GPIO3 SCL | SCL row → HAT pin 5, IMU SCL |
-| 6 | GND | HAT pin 6 |
+| 5 | GPIO3 SCL | IMU SCL |
 | 9 | GND | IMU GND |
-| 11 | GPIO17 | HAT button (optional) |
-| 12 | GPIO18 | HAT I2S BCLK |
-| 14 | GND | Motor driver GND + motor battery − |
-| 15 | GPIO22 | BIN1 (left) |
-| 16 | GPIO23 | BIN2 (left) |
-| 17 | 3.3V | 3V3 row → IMU VCC, display 3.3V |
-| 18 | GPIO24 | Display LCD_RS (D/C) |
-| 19 | GPIO10 MOSI | Display LCD_SI |
+| 14 | GND | Motor driver GND **+ motor battery −** |
+| 15 | GPIO22 | Motor driver BIN1 (left motor) |
+| 16 | GPIO23 | Motor driver BIN2 (left motor) |
+| 17 | 3.3V | Display 3.3V (logic) |
+| 18 | GPIO24 | Display LCD_RS (data/command) |
+| 19 | GPIO10 SPI0 MOSI | Display LCD_SI |
 | 20 | GND | Display GND |
 | 22 | GPIO25 | Display RST |
-| 23 | GPIO11 SCLK | Display LCD_SCK |
-| 24 | GPIO8 CE0 | Display LCD_CS |
-| 29 | GPIO5 | AIN1 (right) — **recommended move to pin 36 / GPIO16** |
-| 31 | GPIO6 | AIN2 (right) — **recommended move to pin 37 / GPIO26** |
-| 35 | GPIO19 | HAT I2S LRCLK |
-| 38 | GPIO20 | HAT I2S DIN (mic) |
-| 39 | GND | HAT GND |
-| 40 | GPIO21 | HAT I2S DOUT (speaker) |
-Motor driver Vcc → motor battery + (never a Pi pin). HAT pins 19/23 (LEDs) left unconnected.
-Why move AIN1/AIN2: GPIO0–8 have pull-ups at boot on Pi 4/5 → right motor can run while
-booting. If moved, update `PIN_A` in drive.py to `(16, 26)`.
-HAT wiring trap: wiring a HAT's socket from underneath mirrors the pins; count from the
-square pin-1 pad. A mirrored pin killed the whole I2C bus once.
+| 23 | GPIO11 SPI0 SCLK | Display LCD_SCK |
+| 24 | GPIO8 SPI0 CE0 | Display LCD_CS |
+| 36 | GPIO16 | Motor driver AIN1 (right motor) |
+| 37 | GPIO26 | Motor driver AIN2 (right motor) |
+Motor driver Vcc/VM → motor battery + (never a Pi pin); AO1/AO2 → right motor, BO1/BO2 → left.
+Right motor moved from GPIO5/6 to GPIO16/26 (`PIN_A = (16, 26)` in drive.py): GPIO0–8 have pull-ups
+at boot, so the right track could run while booting. GPIO9–27 are pulled down at boot.
 
 ## 5. Software map
 | File | Role |
@@ -148,7 +138,7 @@ are unchanged apart from boot wiring, a BODY status pill, and waiting (not quitt
 Link-loss safety: Pi disables motors on disconnect or `LINK_TIMEOUT_S` (1 s) silence; laptop pings 5 Hz;
 re-enable is manual. Verified in `tests/test_remote_body.py` (also gui.Backend over the link when
 laptop deps exist). Tests now force `sys.modules["gpiozero"] = None` so they never toggle real pins on the Pi.
-Follow-ups: laptop mic with voice.py (HAT dead); measure real Wi-Fi FPS/latency; move AIN1/AIN2.
+Follow-ups: laptop mic with voice.py (HAT dropped); measure real Wi-Fi FPS/latency.
 
 Original notes:
 Pi 4 alone would be ~2–3x slower (LLM thoughts 15–30+ s, vision ~4–8 FPS, 2 GB RAM tight).

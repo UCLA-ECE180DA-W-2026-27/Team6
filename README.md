@@ -27,49 +27,39 @@ choice is validated before it is used.
 
 | Part | Notes |
 |---|---|
-| Raspberry Pi 5 (8 GB) | runs everything |
+| Raspberry Pi 4 (2 GB) | the body: camera, IMU, motors, eyes (a laptop runs the brain) |
 | Arducam 5 MP OV5647 | CSI ribbon camera (Picamera2) |
 | BerryIMUv3 | LSM6DSL accel/gyro `0x6A`, LIS3MDL mag `0x1C`, BMP388 baro `0x77` (I²C) |
-| Keyestudio ReSpeaker 2-Mic Pi HAT | WM8960 codec `0x1A` (I²C), I²S audio, speaker out |
 | Dual H-bridge motor driver | AIN1/AIN2 (right motor A), BIN1/BIN2 (left motor B) |
 | 320×480 SPI display | Byte's animated eyes (SPI0 CE0, DC GPIO24, RST GPIO25) |
 | Tank drivetrain | 2 motors |
 
 ### Wiring (every Pi pin)
 
-Everything is wired with jumper wires (the ReSpeaker HAT is **not** stacked on the header).
-Shared lines go through a mini breadboard: **3V3 row** (from pin 17), **SDA row** (pin 3), **SCL row** (pin 5).
+Jumper wires straight to the 40-pin header, no breadboard needed. (No mic/speaker HAT: dropped.)
 
 | Pi pin | Function | Connected to |
 |---|---|---|
-| 1 | 3.3V | HAT pin 1 (3.3V) |
-| 2 | 5V | HAT pin 2 (5V) |
-| 3 | GPIO2 SDA | SDA row → HAT pin 3, IMU SDA |
+| 1 | 3.3V | IMU VCC |
+| 3 | GPIO2 SDA | IMU SDA |
 | 4 | 5V | Display 5V (backlight) |
-| 5 | GPIO3 SCL | SCL row → HAT pin 5, IMU SCL |
-| 6 | GND | HAT pin 6 |
+| 5 | GPIO3 SCL | IMU SCL |
 | 9 | GND | IMU GND |
-| 11 | GPIO17 | HAT pin 11 (button, optional) |
-| 12 | GPIO18 | HAT pin 12 (I²S bit clock) |
 | 14 | GND | Motor driver GND **+ motor battery −** |
 | 15 | GPIO22 | Motor driver BIN1 (left motor) |
 | 16 | GPIO23 | Motor driver BIN2 (left motor) |
-| 17 | 3.3V | 3V3 row → IMU VCC, display 3.3V (logic) |
+| 17 | 3.3V | Display 3.3V (logic) |
 | 18 | GPIO24 | Display LCD_RS (data/command) |
 | 19 | GPIO10 SPI0 MOSI | Display LCD_SI |
 | 20 | GND | Display GND |
 | 22 | GPIO25 | Display RST |
 | 23 | GPIO11 SPI0 SCLK | Display LCD_SCK |
 | 24 | GPIO8 SPI0 CE0 | Display LCD_CS |
-| 29 | GPIO5 | Motor driver AIN1 (right motor) |
-| 31 | GPIO6 | Motor driver AIN2 (right motor) |
-| 35 | GPIO19 | HAT pin 35 (I²S LR clock) |
-| 38 | GPIO20 | HAT pin 38 (I²S mic data in) |
-| 39 | GND | HAT pin 39 |
-| 40 | GPIO21 | HAT pin 40 (I²S speaker data out) |
+| 36 | GPIO16 | Motor driver AIN1 (right motor) |
+| 37 | GPIO26 | Motor driver AIN2 (right motor) |
 
-Not on the Pi: motor driver Vcc → motor battery +. HAT pins 19/23 (LEDs) are left unconnected so the
-display has SPI0 to itself. Free: 7, 8, 10, 13, 21, 26, 32, 33, 36, 37.
+Not on the Pi: motor driver Vcc/VM → motor battery +; motor driver outputs AO1/AO2 → right motor,
+BO1/BO2 → left motor. The right motor uses GPIO16/26, not GPIO5/6, because GPIO0–8 are pulled high at boot.
 
 Motor logic: `IN1=0 IN2=0` stop · `IN1=1 IN2=0` forward · `IN1=0 IN2=1` backward. Never power motors from the Pi.
 
@@ -97,28 +87,11 @@ ollama pull qwen2.5:0.5b
 ollama create robodog -f Modelfile
 ```
 
-**ReSpeaker HAT driver.** Look at the codec chip on your HAT. The Keyestudio / V1 boards use a **WM8960**;
-the Seeed **V2.0** board uses a TLV320AIC3104 and needs Seeed's `respeaker-2mic-v2_0` overlay instead.
-For WM8960 boards, the [HinTak/seeed-voicecard](https://github.com/HinTak/seeed-voicecard) fork targets
-current Raspberry Pi OS kernels (check the README for the branch matching `uname -r`):
-
-```bash
-git clone https://github.com/HinTak/seeed-voicecard
-cd seeed-voicecard
-sudo ./install.sh
-sudo reboot
-arecord -l        # expect a seeed / wm8960 card
-```
-
-Pi 5 support for these HATs is spotty. If the mic doesn't show up, Byte still runs; the dashboard's
-"Pretend I said" buttons stand in for the microphone.
-
 Check the hardware:
 
 ```bash
 rpicam-hello --list-cameras      # -> ov5647
-i2cdetect -y 1                   # -> 1c 6a 77 (IMU), 1a/UU (HAT codec, once its driver is installed)
-arecord -l                       # -> seeed / wm8960 (ReSpeaker)
+i2cdetect -y 1                   # -> 6a 77 (IMU; 1c = magnetometer, unused)
 python3 sounds.py                # plays all 7 dog sounds
 python3 voice.py --list          # lists audio devices and which mic Byte will use
 python3 imu_check.py             # IMU position should stay ~0 while it sits still

@@ -29,21 +29,14 @@ power the Pi 4:
 - [ ] **Motor battery unplugged.** Plug it in only after the Pi has booted and `body_server.py` is running
       (motors start disabled).
 - [ ] Motor driver **Vcc → motor battery +** only. Never a Pi pin. Only **GND** is shared (Pi pin 14 ↔ driver GND ↔ battery −).
-- [ ] No 5 V on a 3.3 V/GPIO pin. Count pins from the **square pin-1 pad**. A HAT socket wired from
-      underneath is **mirrored**.
-- [ ] 3V3 row (pin 17) feeds only the IMU VCC and display 3.3 V. 5 V (pin 4) feeds only the display backlight.
+- [ ] No 5 V on a 3.3 V/GPIO pin. Count pins from the **square pin-1 pad**.
+- [ ] Pin 1 (3.3 V) feeds only the IMU, pin 17 (3.3 V) only the display logic, pin 4 (5 V) only the display backlight.
 - [ ] Use a meter on the 3V3 and 5V rows to check for shorts to GND before you connect the Pi.
 - [ ] Pi powered by a 5 V 3 A USB-C supply. Fit the heatsink and fan.
 - [ ] 15-pin camera cable (the Pi 4 uses the wide connector, not the Pi 5's 22-pin one).
 
-The full pin table is in `CLAUDE.md` §4.
-
-**Recommended:** move the right motor from GPIO5/6 to **GPIO16/26** (pin 36 / pin 37). GPIO0–8 have
-pull-ups at boot, which can spin the right track while the Pi boots. After rewiring, set this in `drive.py`:
-
-```python
-PIN_A = (16, 26)        # right motor: AIN1, AIN2
-```
+The full pin table is in the README ("Wiring") and `CLAUDE.md` §4. The right motor is on **GPIO16/26**
+(pins 36/37), not GPIO5/6 as on the Pi 5: GPIO0–8 are pulled high at boot and could spin the track.
 
 ## 2. Pi 4: software
 

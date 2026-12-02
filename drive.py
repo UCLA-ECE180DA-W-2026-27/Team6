@@ -1,7 +1,7 @@
 """
 Byte's tank drive (dual H-bridge, 4 control pins).
 
-  right motor A: AIN1 = GPIO5 (pin 29), AIN2 = GPIO6 (pin 31)
+  right motor A: AIN1 = GPIO16 (pin 36), AIN2 = GPIO26 (pin 37)   (not GPIO5/6: pulled up at boot)
   left  motor B: BIN1 = GPIO22 (pin 15), BIN2 = GPIO23 (pin 16)
   IN1=1 IN2=0 forward | IN1=0 IN2=1 backward | both 0 stop.  Speed = PWM on the active pin.
 
@@ -13,7 +13,7 @@ SAFETY
 import threading
 import time
 
-PIN_A = (5, 6)          # right motor: AIN1, AIN2
+PIN_A = (16, 26)        # right motor: AIN1, AIN2
 PIN_B = (22, 23)        # left motor:  BIN1, BIN2
 INVERT_RIGHT = False    # a track runs backwards when it should go forward? flip its flag
 INVERT_LEFT = False
