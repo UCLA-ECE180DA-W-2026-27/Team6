@@ -78,6 +78,8 @@ class Backend:
     def __init__(self):
         self.bus = RD.EventBus()
         self.tracker = self.imu = self.perc = self.player = self.listener = None
+        self.drive = self.nav = None
+        self.eyes = None
         self.cam_status, self.cam_ok = "starting...", False
         self.frame = None
         self.frame_lock = threading.Lock()
@@ -112,6 +114,16 @@ class Backend:
                 brain.on_sound = self.player.play
             except Exception as e:
                 print(f"[sound] off ({e})")
+        if RD.USE_EYES:
+            from eyes import start_eyes
+            self.eyes = start_eyes()
+            if self.eyes:
+                play = brain.on_sound
+                def on_sound(sound, play=play, eyes=self.eyes):
+                    eyes.mood_from_sound(sound)
+                    if play:
+                        play(sound)
+                brain.on_sound = on_sound
         if RD.USE_VOICE:
             try:
                 from voice import VoiceListener
@@ -130,6 +142,17 @@ class Backend:
             except Exception as e:
                 print(f"IMU off ({e})")
                 self.tracker = None
+
+        if RD.USE_DRIVE:
+            try:
+                from drive import Drive
+                from navigator import Navigator
+                self.drive = Drive()
+                self.nav = Navigator(self.drive, lambda: self.perc, self.tracker)
+                RD.ROBOT.update(nav=self.nav, drive=self.drive)
+                brain.on_action = self.nav.do
+            except Exception as e:
+                print(f"[drive] off ({e})")
 
         try:
             self.cam_status = "loading models..."
@@ -166,6 +189,10 @@ class Backend:
             self.listener.stop()
         if self.tracker:
             self.tracker.stop()
+        if self.drive:
+            self.drive.close()
+        if self.eyes:
+            self.eyes.stop()
         with brain.lock:
             brain.save()
 
@@ -201,6 +228,10 @@ class Dashboard:
         root.bind("<F11>", lambda e: root.attributes("-fullscreen", not root.attributes("-fullscreen")))
         root.bind("<Escape>", lambda e: root.attributes("-fullscreen", False))
         root.protocol("WM_DELETE_WINDOW", self.quit)
+        # driving by hand: arrow keys (hold); space = STOP. Ignored while typing in the box.
+        for key, lr in (("Up", (1, 1)), ("Down", (-1, -1)), ("Left", (-0.8, 0.8)), ("Right", (0.8, -0.8))):
+            root.bind(f"<KeyPress-{key}>", lambda e, lr=lr: self.manual(lr))
+        root.bind("<space>", lambda e: None if self.root.focus_get() is self.entry else self.estop())
         root.columnconfigure(0, weight=1, uniform="c")
         root.columnconfigure(1, weight=1, uniform="c")
         root.rowconfigure(1, weight=5)
@@ -230,7 +261,7 @@ class Dashboard:
         tk.Label(h, text="BYTE", bg=BG, fg=RED, font=(F, 22, "bold")).pack(side="left")
         tk.Label(h, text="  local-AI robot dog", bg=BG, fg=DIM, font=(F, 13)).pack(side="left")
         self.pills = {}
-        for k in ("ai", "sound", "mic", "cam", "imu"):
+        for k in ("drive", "ai", "sound", "mic", "eyes", "cam", "imu"):
             l = tk.Label(h, text=k.upper(), bg=PANEL2, fg=DIM, font=(F, 10, "bold"), padx=10, pady=4)
             l.pack(side="right", padx=4)
             self.pills[k] = l
@@ -322,6 +353,9 @@ class Dashboard:
                           ("Roll over", "Roll over!"), ("Come here", "Come here, Byte!")]:
             self._btn(row, lbl, lambda t=text: self.be.say(t), TEAL).pack(side="left", padx=2)
         self._btn(row, "Re-zero IMU", self.reset_imu, PANEL2).pack(side="right", padx=2)
+        self._btn(row, "STOP  (space)", self.estop, RED).pack(side="right", padx=(2, 10))
+        self.motor_btn = self._btn(row, "Motors: OFF", self.toggle_motors, PANEL2)
+        self.motor_btn.pack(side="right", padx=2)
         self.narr_btn = self._btn(row, "AI voice: ON", self.toggle_narration, PANEL2)
         self.narr_btn.pack(side="right", padx=2)
         self._btn(row, "Status", lambda: self.run("status"), PANEL2).pack(side="right", padx=2)
@@ -366,6 +400,25 @@ class Dashboard:
 
     def toggle_narration(self):
         self.run("quiet" if brain.narrate else "loud")
+
+    def manual(self, lr):
+        if self.root.focus_get() is self.entry or not self.be.nav:
+            return
+        if not self.be.drive.enabled:
+            print("  (motors are off - click 'Motors: OFF' to enable)")
+            return
+        self.be.nav.drive_manual(*lr)
+
+    def estop(self):
+        if self.be.nav:
+            self.be.nav.cancel()
+        print("STOP")
+
+    def toggle_motors(self):
+        if self.be.drive:
+            self.be.drive.enable(not self.be.drive.enabled)
+        else:
+            print("  (no drivetrain)")
 
     def reset_imu(self):
         if self.be.tracker:
@@ -431,6 +484,8 @@ class Dashboard:
         elif s.startswith("YOU:"):
             self.ev_label.configure(text="you typed: " + s[4:].strip(), fg=FG)
             tag = None
+        elif s.startswith("[drive]"):
+            tag = "nav"
         elif s.startswith("[profile updated]"):
             tag = "prof"
         elif "error" in s.lower() or s.startswith("IMU off") or "off (" in s:
@@ -472,6 +527,10 @@ class Dashboard:
             self._pill("cam", f"CAM {be.fps:.0f} fps", GREEN if be.fps >= 5 else YELLOW)
         else:
             self._pill("cam", "CAM " + be.cam_status[:30], RED if be.cam_status.startswith("error") else YELLOW)
+        if be.eyes is None:
+            self._pill("eyes", "EYES off", PANEL2)
+        else:
+            self._pill("eyes", f"EYES {be.eyes.current()}", PURPLE)
         if be.listener is None:
             self._pill("mic", "MIC off", PANEL2)
         elif time.monotonic() - be.heard_t < 4:
@@ -488,6 +547,19 @@ class Dashboard:
             self._pill("sound", "SOUND barking" if be.player.is_busy() else "SOUND on",
                        ORANGE if be.player.is_busy() else GREEN)
         self._pill("ai", "AI on" if brain.narrate else "AI voice off", PURPLE if brain.narrate else PANEL2)
+        d, n = be.drive, be.nav
+        if d is None:
+            self._pill("drive", "DRIVE off", PANEL2)
+            self.motor_btn.configure(text="Motors: n/a", bg=PANEL2)
+        else:
+            task = n.status() if n else "idle"
+            sim = " (sim)" if d.sim else ""
+            if not d.enabled:
+                self._pill("drive", f"MOTORS OFF{sim}" + ("" if task == "idle" else f" - would: {task[:28]}"), PANEL2)
+            else:
+                self._pill("drive", f"DRIVE{sim}: {task[:32]}", ORANGE if d.moving() else GREEN)
+            self.motor_btn.configure(text=f"Motors: {'ON' if d.enabled else 'OFF'}",
+                                     bg=ORANGE if d.enabled else PANEL2, activebackground=ORANGE if d.enabled else PANEL2)
         self.narr_btn.configure(text=f"AI voice: {'ON' if brain.narrate else 'OFF'}")
         self.thinking.configure(text="thinking..." if brain.lock.locked() else "")
         self.root.after(400, self._tick_status)

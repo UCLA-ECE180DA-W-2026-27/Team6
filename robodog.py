@@ -31,9 +31,13 @@ MODELS = BASE / "models"
 FACE_DB = BASE / "face_db.json"
 
 USE_IMU = True
-USE_VOICE = True           # microphone in
-USE_SOUND = True           # barks out
-GROUND_ROBOT = False       # True once Byte is on the floor driving: keeps the map flat
+USE_VOICE = False          # microphone in  (off until the ReSpeaker HAT works; True to turn on)
+USE_SOUND = False          # barks out      (off until the HAT speaker works; True to turn on)
+USE_DRIVE = True           # tank drive (motors still start DISABLED until you enable them)
+USE_EYES = True            # animated eyes on the SPI display (eyes.py)
+GROUND_ROBOT = True        # Byte drives on the floor: keeps the map flat
+
+ROBOT = {"nav": None, "drive": None}   # filled in at startup so typed commands can reach them
 MAP_REFRESH_S = 0.3
 STALE_EVENT_S = 15.0       # mood/gesture events older than this are skipped (brain was busy)
 
@@ -157,6 +161,22 @@ def handle_line(line, bus, perc):
         ok_f = perc.rename(old, new) if perc else False
         print(f"  {old} is now {new}" if (ok_b or ok_f) else f"  couldn't rename {old} (unknown, or {new} exists)")
         return True
+    nav, drv = ROBOT["nav"], ROBOT["drive"]
+    if cmd in ("stop", "drive stop"):
+        if nav:
+            nav.cancel()
+        print("  STOP")
+        return True
+    if cmd in ("drive on", "motors on", "drive off", "motors off"):
+        if drv:
+            drv.enable(cmd.endswith("on"))
+        else:
+            print("  (no drivetrain)")
+        return True
+    if parts[:1] == ["go"] and len(parts) >= 2 and nav:
+        nav.do({"to": "follow", "spin": "spin", "explore": "explore", "back": "back_away"}.get(parts[1], "sit"),
+               parts[2] if len(parts) > 2 else None)
+        return True
     if cmd == "who":
         now = time.monotonic()
         here = [st for st in (perc.people.values() if perc else []) if st.present]
@@ -167,7 +187,7 @@ def handle_line(line, bus, perc):
         return True
     with brain.lock:
         if cmd == "help":
-            print(brain.HELP + "\n  name person_3 alex | who")
+            print(brain.HELP + "\n  name person_3 alex | who\n  drive on | drive off | stop | go to varish | go spin | go explore | go back")
             return True
         if cmd == "status":
             brain.status(); return True
@@ -230,6 +250,17 @@ def main():
             brain.on_sound = player.play
         except Exception as e:
             print(f"[sound] off ({e})")
+    eyes = None
+    if USE_EYES:
+        from eyes import start_eyes
+        eyes = start_eyes()
+    if eyes:
+        play = brain.on_sound
+        def on_sound(sound, play=play):
+            eyes.mood_from_sound(sound)
+            if play:
+                play(sound)
+        brain.on_sound = on_sound
     listener = None
     if USE_VOICE:
         from voice import VoiceListener
@@ -237,7 +268,16 @@ def main():
             on_text=lambda text: bus.put({"event": "_speech", "value": text, "person": current_speaker(perc)}),
             is_muted=(player.is_busy if player else (lambda: False)))
         listener.start()
-    print(brain.HELP + "\n  name person_3 alex | who")
+    drive = nav = None
+    if USE_DRIVE:
+        from drive import Drive
+        from navigator import Navigator
+        drive = Drive()
+        nav = Navigator(drive, lambda: perc, tracker)
+        ROBOT.update(nav=nav, drive=drive)
+        brain.on_action = nav.do
+    print(brain.HELP + "\n  name person_3 alex | who | drive on | drive off | stop")
+    print("Window keys: m = motors on/off, space = STOP, i/j/k/l = drive by hand")
     threading.Thread(target=brain_worker, args=(bus,), daemon=True).start()
     threading.Thread(target=brain.idle_loop, daemon=True).start()
     threading.Thread(target=console, args=(bus, perc, state), daemon=True).start()
@@ -291,12 +331,23 @@ def main():
                 view.rotate(d_elev=5)
             elif key == ord("s"):
                 view.rotate(d_elev=-5)
+            elif key == ord(" ") and nav:
+                nav.cancel(); print("STOP")
+            elif key == ord("m") and drive:
+                drive.enable(not drive.enabled)
+            elif nav and key in (ord("i"), ord("j"), ord("k"), ord("l")):
+                nav.drive_manual(*{ord("i"): (1, 1), ord("k"): (-1, -1),
+                                   ord("j"): (-0.8, 0.8), ord("l"): (0.8, -0.8)}[key])
     finally:
         state["running"] = False
         if listener:
             listener.stop()
         with brain.lock:
             brain.save()
+        if drive:
+            drive.close()
+        if eyes:
+            eyes.stop()
         if tracker:
             tracker.stop()
         if imu:

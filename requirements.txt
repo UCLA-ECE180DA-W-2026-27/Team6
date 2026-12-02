@@ -1,8 +1,22 @@
+# Audio module (speech-to-text)
 faster-whisper
 numpy
 onnxruntime
 sounddevice
+
+# Web app server
 fastapi>=0.115
 uvicorn[standard]>=0.30
+
+# Vision, mapping, dashboard
 opencv-python>=4.8
 mediapipe>=0.10
+matplotlib
+pillow
+smbus2
+
+# System packages (install with apt, not pip):
+#   sudo apt install -y python3-picamera2 python3-tk python3-pil.imagetk libportaudio2 i2c-tools
+#
+# Split installs for the Pi 4 body + laptop brain setup:
+#   requirements-pi.txt, requirements-laptop.txt

@@ -12,3 +12,17 @@ venv/
 
 # Audio files
 *.wav
+
+# Downloaded models (get them with: python models/download_models.py)
+models/*
+!models/download_models.sh
+!models/download_models.py
+
+# Private, per-robot data: never commit people's faces or Byte's memory of them
+face_db.json
+dog_memory.json
+
+# Handoff leftovers
+HANDOFF.md
+byte_claude_code_handoff.zip
+byte_project_log.txt

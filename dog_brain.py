@@ -50,6 +50,7 @@ ALLOWED_SOUNDS = {   # the AI may choose among sounds that fit the action; anyth
     "ignore": {"none", "sleepy_yawn", "curious_huff"},
 }
 on_sound = None            # robodog.py sets this to the speaker's play() function
+on_action = None           # robodog.py sets this to the navigator: on_action(action, person_key)
 
 # What people say out loud (voice module). Python decides what it means.
 PRAISE = re.compile(r"\b(good (boy|girl|dog|job|pup|puppy)|well done|(i )?love you|"
@@ -345,6 +346,12 @@ def think(why, p=None, action=None):
             print(f"  NAV: go to {p['name']} -> {w['desc']}  (map x={w['x']:+.1f} m, y={w['y']:+.1f} m)")
         elif action in NAV_AWAY:
             print(f"  NAV: back away from {p['name']} -> they are {w['desc']}")
+    if on_action:
+        key = next((k for k, v in S["people"].items() if v is p), None) if p else None
+        try:
+            on_action(action, key)
+        except Exception as e:
+            print(f"  (drive error: {e})")
     remember(f"{why} -> I did {action}")
     save()
     return action
