@@ -37,6 +37,8 @@ USE_SOUND = False          # barks out      (off until the HAT speaker works; Tr
 USE_DRIVE = True           # tank drive (motors still start DISABLED until you enable them)
 USE_EYES = True            # animated eyes on the SPI display (eyes.py)
 GROUND_ROBOT = True        # Byte drives on the floor: keeps the map flat
+BODY_HOST = os.environ.get("BYTE_BODY", "")   # Pi running body_server.py: use its camera/IMU/motors/eyes
+                                              # over the network instead of local hardware ("" = local)
 
 ROBOT = {"nav": None, "drive": None}   # filled in at startup so typed commands can reach them
 MAP_REFRESH_S = 0.3
@@ -104,6 +106,32 @@ def current_speaker(perc):
     if recent:
         return max(recent, key=lambda st: st.last_seen).name
     return "someone"
+
+
+def connect_body(host, wait_s=15.0):
+    """Laptop brain mode: connect to the Pi body (body_server.py). Returns a remote_body.BodyClient whose
+    .camera/.tracker/.drive/.eyes/.player stand in for the local hardware. It keeps reconnecting by itself."""
+    from remote_body import BodyClient
+    port = None
+    if host.count(":") == 1:                 # "host:port"
+        host, port = host.split(":")
+        port = int(port)
+    client = BodyClient(host, port) if port else BodyClient(host)
+    print(f"[body] connecting to {host} ...")
+    if not client.wait_connected(wait_s):
+        print(f"[body] {host} isn't answering yet; still trying in the background")
+    return client
+
+
+def body_parts(client):
+    """(camera, tracker, drive, eyes, player) proxies for what the Pi actually has (None = not on the Pi).
+    Before the first connection, assume the usual body: camera, IMU, drive and eyes, no speaker."""
+    caps = client.caps or {"camera": True, "imu": True, "drive": True, "eyes": True, "sound": False}
+    return (client.camera,
+            client.tracker if USE_IMU and caps.get("imu") else None,
+            client.drive if USE_DRIVE and caps.get("drive") else None,
+            client.eyes if USE_EYES and caps.get("eyes") else None,
+            client.player if caps.get("sound") else None)
 
 
 def handle_line(line, bus, perc):
@@ -181,8 +209,11 @@ def main():
     if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
         print("No display found. Run on the Pi desktop/VNC, or over SSH: DISPLAY=:0 python3 robodog.py")
 
-    tracker = imu = None
-    if USE_IMU:
+    tracker = imu = body = None
+    if BODY_HOST:
+        body = connect_body(BODY_HOST)
+        camera, tracker, body_drive, body_eyes, body_player = body_parts(body)
+    elif USE_IMU:
         try:
             from berryimu import BerryIMU
             from imu_pose import PoseTracker
@@ -193,19 +224,25 @@ def main():
             print(f"IMU off ({e}): locations will be relative to where Byte is facing")
             tracker = None
 
-    camera = Camera()
+    if not body:
+        camera = Camera()
     perc = Perception(MODELS, FACE_DB)
     bus = EventBus()
     state = {"running": True}
 
     if tracker:
-        while not tracker.ready:
+        t_end = time.monotonic() + 20.0
+        while not tracker.ready and (not body or time.monotonic() < t_end):
             time.sleep(0.05)
 
     brain.S["here"] = []                     # nobody is confirmed here until the camera sees them
 
     player = None
-    if USE_SOUND:
+    if body:
+        player = body_player
+        if player:
+            brain.on_sound = player.play
+    elif USE_SOUND:
         try:
             from sounds import SoundPlayer
             player = SoundPlayer()
@@ -213,7 +250,9 @@ def main():
         except Exception as e:
             print(f"[sound] off ({e})")
     eyes = None
-    if USE_EYES:
+    if body:
+        eyes = body_eyes
+    elif USE_EYES:
         from eyes import start_eyes
         eyes = start_eyes()
     if eyes:
@@ -231,10 +270,14 @@ def main():
             is_muted=(player.is_busy if player else (lambda: False)))
         listener.start()
     drive = nav = None
-    if USE_DRIVE:
-        from drive import Drive
+    use_drive = (body_drive is not None) if body else USE_DRIVE
+    if use_drive:
         from navigator import Navigator
-        drive = Drive()
+        if body:
+            drive = body_drive
+        else:
+            from drive import Drive
+            drive = Drive()
         nav = Navigator(drive, lambda: perc, tracker)
         ROBOT.update(nav=nav, drive=drive)
         brain.on_action = nav.do
@@ -254,6 +297,10 @@ def main():
         while state["running"]:
             ok, frame = camera.read()
             if not ok:
+                if body:                   # Wi-Fi hiccup: the Pi has stopped the motors; keep waiting
+                    if cv2.waitKey(1) & 0xFF == ord("q"):
+                        break
+                    continue
                 break
             now = time.monotonic()
             if tracker:
@@ -315,6 +362,8 @@ def main():
         if imu:
             imu.close()
         camera.release()
+        if body:
+            body.close()
         cv2.destroyAllWindows()
         print("\nBye! Byte's memory is saved.")
 

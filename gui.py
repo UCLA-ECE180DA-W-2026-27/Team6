@@ -15,8 +15,11 @@ Byte - presentation dashboard. Everything in one window:
   | [type a command .......] Send | demo buttons                 |
   +--------------------------------------------------------------+
 
-Run:  python3 gui.py        (F11 = fullscreen, Esc = leave fullscreen)
+Run:  python3 gui.py                        everything on this machine (the Pi)
+      python gui.py --body rp4-langone.local  laptop brain: camera/IMU/motors/eyes on the Pi (body_server.py)
+      (F11 = fullscreen, Esc = leave fullscreen)
 """
+import argparse
 import queue
 import re
 import sys
@@ -80,6 +83,7 @@ class Backend:
         self.tracker = self.imu = self.perc = self.player = self.listener = None
         self.drive = self.nav = None
         self.eyes = None
+        self.body = None                       # remote_body.BodyClient when the hardware is on the Pi
         self.cam_status, self.cam_ok = "starting...", False
         self.frame = None
         self.frame_lock = threading.Lock()
@@ -107,23 +111,30 @@ class Backend:
         threading.Thread(target=RD.brain_worker, args=(self.bus,), daemon=True).start()
         threading.Thread(target=brain.idle_loop, daemon=True).start()
 
-        if RD.USE_SOUND:
+        camera = None
+        if RD.BODY_HOST:
+            self.cam_status = f"connecting to {RD.BODY_HOST}..."
+            self.body = RD.connect_body(RD.BODY_HOST)
+            camera, self.tracker, self.drive, self.eyes, self.player = RD.body_parts(self.body)
+            if self.player:
+                brain.on_sound = self.player.play
+        elif RD.USE_SOUND:
             try:
                 from sounds import SoundPlayer
                 self.player = SoundPlayer()
                 brain.on_sound = self.player.play
             except Exception as e:
                 print(f"[sound] off ({e})")
-        if RD.USE_EYES:
+        if RD.USE_EYES and not self.body:
             from eyes import start_eyes
             self.eyes = start_eyes()
-            if self.eyes:
-                play = brain.on_sound
-                def on_sound(sound, play=play, eyes=self.eyes):
-                    eyes.mood_from_sound(sound)
-                    if play:
-                        play(sound)
-                brain.on_sound = on_sound
+        if self.eyes:
+            play = brain.on_sound
+            def on_sound(sound, play=play, eyes=self.eyes):
+                eyes.mood_from_sound(sound)
+                if play:
+                    play(sound)
+            brain.on_sound = on_sound
         if RD.USE_VOICE:
             try:
                 from voice import VoiceListener
@@ -132,7 +143,7 @@ class Backend:
                 self.listener.start()
             except Exception as e:
                 print(f"[voice] off ({e})")
-        if RD.USE_IMU:
+        if RD.USE_IMU and not self.body:
             try:
                 from berryimu import BerryIMU
                 from imu_pose import PoseTracker
@@ -143,11 +154,13 @@ class Backend:
                 print(f"IMU off ({e})")
                 self.tracker = None
 
-        if RD.USE_DRIVE:
+        use_drive = (self.drive is not None) if self.body else RD.USE_DRIVE
+        if use_drive:
             try:
-                from drive import Drive
                 from navigator import Navigator
-                self.drive = Drive()
+                if not self.body:
+                    from drive import Drive
+                    self.drive = Drive()
                 self.nav = Navigator(self.drive, lambda: self.perc, self.tracker)
                 RD.ROBOT.update(nav=self.nav, drive=self.drive)
                 brain.on_action = self.nav.do
@@ -158,7 +171,8 @@ class Backend:
             self.cam_status = "loading models..."
             self.perc = RD.Perception(RD.MODELS, RD.FACE_DB)
             self.cam_status = "opening camera..."
-            camera = RD.Camera()
+            if camera is None:
+                camera = RD.Camera()
         except Exception as e:
             self.cam_status = f"error: {e}"
             print(f"[camera] off ({e})")
@@ -169,8 +183,12 @@ class Backend:
             while self.running:
                 ok, frame = camera.read()
                 if not ok:
+                    if self.body:                  # link down: keep waiting (the Pi has stopped the motors)
+                        self.cam_ok, self.cam_status = False, "waiting for the Pi..."
+                        continue
                     self.cam_status = "camera stopped"
                     break
+                self.cam_ok = True
                 now = time.monotonic()
                 pos, R, _ = self.pose()
                 events, frame = self.perc.process(frame, now, pos, R)
@@ -190,9 +208,11 @@ class Backend:
         if self.tracker:
             self.tracker.stop()
         if self.drive:
-            self.drive.close()
+            self.drive.close()                 # remote: tells the Pi to disable the motors
         if self.eyes:
             self.eyes.stop()
+        if self.body:
+            self.body.close()
         with brain.lock:
             brain.save()
 
@@ -261,7 +281,7 @@ class Dashboard:
         tk.Label(h, text="BYTE", bg=BG, fg=RED, font=(F, 22, "bold")).pack(side="left")
         tk.Label(h, text="  local-AI robot dog", bg=BG, fg=DIM, font=(F, 13)).pack(side="left")
         self.pills = {}
-        for k in ("drive", "ai", "sound", "mic", "eyes", "cam", "imu"):
+        for k in ("drive", "ai", "sound", "mic", "eyes", "cam", "imu", "body"):
             l = tk.Label(h, text=k.upper(), bg=PANEL2, fg=DIM, font=(F, 10, "bold"), padx=10, pady=4)
             l.pack(side="right", padx=4)
             self.pills[k] = l
@@ -516,6 +536,15 @@ class Dashboard:
 
     def _tick_status(self):
         be = self.be
+        b = be.body
+        if b is None:
+            self._pill("body", "BODY local", PANEL2)
+        elif not b.connected:
+            self._pill("body", "BODY LINK LOST", RED)
+        else:
+            temp = f" {b.pi_temp:.0f}°C" if b.pi_temp is not None else ""
+            hot = (b.pi_temp or 0) >= 75 or bool(b.throttled)
+            self._pill("body", f"BODY ok{temp}" + (" THROTTLED" if b.throttled else ""), YELLOW if hot else GREEN)
         if be.tracker is None:
             self._pill("imu", "IMU off", PANEL2)
         elif be.tracker.status or not be.tracker.ready:
@@ -669,6 +698,11 @@ class Dashboard:
 
 
 def main():
+    ap = argparse.ArgumentParser(description="Byte dashboard")
+    ap.add_argument("--body", default=RD.BODY_HOST, metavar="HOST",
+                    help="Pi running body_server.py (or set BYTE_BODY); omit to use this machine's hardware")
+    args, _ = ap.parse_known_args()
+    RD.BODY_HOST = args.body
     root = tk.Tk()
     be = Backend()
     Dashboard(root, be)

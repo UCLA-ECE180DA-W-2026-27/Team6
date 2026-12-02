@@ -260,7 +260,9 @@ class BodyClient:
         self.drive.left = self.drive.right = 0.0
         with self.cv:
             self.cv.notify_all()
-        if was:
+        if was and not self.running:
+            self.log(f"[body] disconnected from {self.host} (motors off)")
+        elif was:
             self.log(f"[body] link to {self.host} LOST ({why}) - Pi stops the motors; reconnecting...")
 
     def _connect(self):

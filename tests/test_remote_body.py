@@ -99,6 +99,46 @@ def make_server(token=None):
     return srv, drv, port
 
 
+def gui_backend():
+    """gui.py's Backend in --body mode, without opening a window (needs cv2/matplotlib/pillow: laptop deps)."""
+    try:
+        import cv2, matplotlib, PIL.ImageTk  # noqa: F401
+    except ImportError as e:
+        print(f"7. gui Backend over the link: SKIPPED ({e}; laptop-only deps)")
+        return
+    print("7. gui Backend over the link")
+    import tempfile
+    import fakes as F
+    import dog_brain as B
+    import robodog as RD
+    import gui
+    sys.stdout = sys.__stdout__                     # gui tees print() into its log window
+    tmp = tempfile.mkdtemp(prefix="byte_test_")     # never touch the real memory files
+    B.MEM = _os.path.join(tmp, "dog_memory.json"); B.S = B.default_state(); B.D = B.S["dog"]
+    B.URL = "http://127.0.0.1:9/api/chat"           # no LLM needed (and never a real Ollama)
+    RD.FACE_DB = _os.path.join(tmp, "face_db.json")
+    RD.Perception = lambda m, d: F.make_perception(d)
+    RD.Camera = None                                # must not be used in --body mode
+    srv, drv, port = make_server()
+    RD.BODY_HOST = f"127.0.0.1:{port}"
+    be = gui.Backend()
+    check(wait(lambda: be.frame is not None, 15), "frames reach the perception loop")
+    check(be.cam_ok and wait(lambda: be.fps > 5, 3), f"camera running ({be.fps:.1f} fps)")
+    b = be.body
+    check(b is not None and be.drive is b.drive and be.tracker is b.tracker and be.eyes is b.eyes,
+          "drive/tracker/eyes are the Pi proxies")
+    check(be.player is None, "no speaker on the Pi -> SOUND off")
+    check(be.nav is not None and RD.ROBOT["drive"] is b.drive, "navigator + typed commands use the Pi drive")
+    RD.handle_line("drive on", be.bus, be.perc)
+    check(wait(lambda: drv.enabled, 1), "'drive on' typed on the laptop enables the Pi motors")
+    n0 = len(drv.log)
+    be.nav.do("back_away")
+    check(wait(lambda: any(l == -1 and r == -1 for _, l, r in drv.log[n0:]), 1.5), "brain action -> Pi tracks")
+    be.stop()
+    check(wait(lambda: not drv.enabled, 1.5), "closing the dashboard disables the Pi motors")
+    srv.close()
+
+
 def main():
     srv, drv, port = make_server()
     c = RB.BodyClient("127.0.0.1", port, token="", verbose=False)
@@ -206,6 +246,8 @@ def main():
     check(good.wait_connected(5), "right token accepted")
     good.close()
     srv2.close()
+
+    gui_backend()
 
     print()
     if FAILS:
