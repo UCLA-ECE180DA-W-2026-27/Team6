@@ -25,7 +25,6 @@ import numpy as np
 import dog_brain as brain
 import geometry as geo
 from camera import Camera
-from map_view import MapView
 from perception import Perception
 
 BASE = Path(__file__).parent
@@ -288,6 +287,7 @@ def main():
     threading.Thread(target=brain.idle_loop, daemon=True).start()
     threading.Thread(target=console, args=(bus, perc, state), daemon=True).start()
 
+    from map_view import MapView
     view = MapView(geo.FRAME_W, geo.FRAME_H)
     map_img = np.zeros((geo.FRAME_H, geo.FRAME_W, 3), np.uint8)
     next_map = 0.0

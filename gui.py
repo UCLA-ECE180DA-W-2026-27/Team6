@@ -31,13 +31,16 @@ from tkinter import simpledialog
 import cv2
 import numpy as np
 from PIL import Image, ImageTk
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-from matplotlib.figure import Figure
+try:
+    from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+    from matplotlib.figure import Figure
+    MPL_ERROR = None
+except Exception as _e:        # e.g. a Windows app-control policy blocks matplotlib's DLLs: run without the 3D map
+    MPL_ERROR = str(_e)
 
 import dog_brain as brain
 import geometry as geo
 import robodog as RD
-from map_view import label_color
 
 # ---------------- look ----------------
 BG, PANEL, PANEL2 = "#0f1218", "#181d26", "#202734"
@@ -298,6 +301,12 @@ class Dashboard:
     def _map(self):
         p = panel(self.root, "3D MAP  -  red = Byte, circles = people   (drag to rotate)")
         p.grid(row=1, column=1, sticky="nsew", padx=(5, 10), pady=5)
+        if MPL_ERROR:
+            self.canvas = None
+            tk.Label(p, text=f"3D map off - matplotlib couldn't load:\n{MPL_ERROR}", bg=PANEL, fg=DIM,
+                     font=SMALL, wraplength=500, justify="center").pack(fill="both", expand=True, padx=8, pady=8)
+            print(f"[map] off (matplotlib: {MPL_ERROR})")
+            return
         self.fig = Figure(figsize=(3, 2), dpi=80, facecolor=PANEL)
         self.ax = self.fig.add_subplot(projection="3d")
         self.fig.subplots_adjust(left=0, right=1, bottom=0, top=1)
@@ -639,6 +648,8 @@ class Dashboard:
         self.root.after(700, self._tick_people)
 
     def _tick_map(self):
+        if self.canvas is None:
+            return
         now = time.monotonic()
         if not self.dragging and now - self.last_map > 0.9:
             self.last_map = now
@@ -649,6 +660,7 @@ class Dashboard:
         self.root.after(150, self._tick_map)
 
     def _draw_map(self, now):
+        from map_view import label_color
         ax = self.ax
         elev, azim = ax.elev, ax.azim
         ax.cla()

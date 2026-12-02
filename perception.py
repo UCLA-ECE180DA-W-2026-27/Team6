@@ -165,15 +165,18 @@ class Perception:
         self.people = {}
         self.mp = None
         if use_mediapipe:
-            import mediapipe as mp
-            self.mp = mp
-            V = mp.tasks.vision
-            self.face_lm = V.FaceLandmarker.create_from_options(V.FaceLandmarkerOptions(
-                base_options=mp.tasks.BaseOptions(model_asset_path=os.path.join(md, "face_landmarker.task")),
-                running_mode=V.RunningMode.VIDEO, output_face_blendshapes=True, num_faces=4))
-            self.gest = V.GestureRecognizer.create_from_options(V.GestureRecognizerOptions(
-                base_options=mp.tasks.BaseOptions(model_asset_path=os.path.join(md, "gesture_recognizer.task")),
-                running_mode=V.RunningMode.VIDEO, num_hands=4))
+            try:
+                import mediapipe as mp
+                V = mp.tasks.vision
+                self.face_lm = V.FaceLandmarker.create_from_options(V.FaceLandmarkerOptions(
+                    base_options=mp.tasks.BaseOptions(model_asset_path=os.path.join(md, "face_landmarker.task")),
+                    running_mode=V.RunningMode.VIDEO, output_face_blendshapes=True, num_faces=4))
+                self.gest = V.GestureRecognizer.create_from_options(V.GestureRecognizerOptions(
+                    base_options=mp.tasks.BaseOptions(model_asset_path=os.path.join(md, "gesture_recognizer.task")),
+                    running_mode=V.RunningMode.VIDEO, num_hands=4))
+                self.mp = mp
+            except Exception as e:      # e.g. not installed, or a Windows app-control policy blocks its DLL
+                print(f"[vision] moods + gestures off: MediaPipe unavailable ({e}); faces still work")
         self.t0 = time.monotonic()
         self.last_ts = -1
 
