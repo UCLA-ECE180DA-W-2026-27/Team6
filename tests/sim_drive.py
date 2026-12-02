@@ -4,6 +4,7 @@ ROOT = _os.path.dirname(HERE)
 _sys.path.insert(0, ROOT); _sys.path.insert(0, HERE)
 import math, sys, threading, time, types, numpy as np
 sys.path.insert(0, ROOT)
+sys.modules["gpiozero"] = None          # simulated motors only, even on the Pi (never toggle the real pins)
 import drive as DR, navigator as NV
 TRACK_W = 0.15; TOP_SPEED = 0.5    # m between tracks, m/s at full PWM
 class World:

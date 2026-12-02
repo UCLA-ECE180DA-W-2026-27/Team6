@@ -2,6 +2,7 @@ import os as _os, sys as _sys
 HERE = _os.path.dirname(_os.path.abspath(__file__))
 ROOT = _os.path.dirname(HERE)
 _sys.path.insert(0, ROOT); _sys.path.insert(0, HERE)
+_sys.modules["gpiozero"] = None   # fake motors/eyes only, even on the Pi (never toggle the real pins)
 import builtins, json, os, sys, threading, time, http.server, numpy as np
 import fakes as F
 import cv2
